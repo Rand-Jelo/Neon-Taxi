@@ -61,7 +61,7 @@ rule as a redirect loop.
 2. [x] Box car with keyboard/gamepad input
 3. [x] Vehicle physics (Rapier raycast vehicle)
 4. [x] Chase camera with speed-based FOV
-5. [ ] Debug panel (live sliders)
+5. [x] Debug panel (live sliders)
 6. [ ] Handling tuning (weight transfer, handbrake, drifting)
 7. [ ] Engine model (gears, RPM, torque curve, telemetry)
 8. [ ] Test track with lap timer

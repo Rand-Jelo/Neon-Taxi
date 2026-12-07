@@ -78,6 +78,20 @@ export const CONFIG = {
     handbrake: {
       /** N applied to the rear wheels only. */
       brakeForce: 3200,
+      /** While held, rear side grip is multiplied by this — the drift tool:
+       *  the rear tires lose lateral bite and the tail steps out. */
+      rearGripFactor: 0.35,
+    },
+
+    // --- Handling (step 6) ---------------------------------------------------
+    handling: {
+      /** Anti-roll bars: N of force per metre of left/right suspension
+       *  travel difference on an axle. They resist BODY ROLL without
+       *  removing load transfer (the outside wheel still loads up in a
+       *  corner — that's the grip you feel moving around the car).
+       *  Stiffer front = more understeer; stiffer rear = more oversteer. */
+      antiRollFront: 20000,
+      antiRollRear: 16000,
     },
   },
 

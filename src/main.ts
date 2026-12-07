@@ -23,7 +23,14 @@ world.createCollider(
 
 const car = new Car(world);
 
+// --- Input ------------------------------------------------------------------
+const input = new Input();
+input.attach();
+
+// Boot probe: one full input → vehicle → physics cycle before any graphics,
+// so a broken physics path reports itself even where WebGL is missing.
 world.timestep = 1 / 60;
+car.update(input, 1 / 60);
 world.step();
 statusEl.textContent = `Rapier ${RAPIER.version()} ready — starting renderer…`;
 
@@ -102,10 +109,6 @@ for (let i = 0; i < 8; i++) {
 }
 
 scene.add(car.group);
-
-// --- Input ------------------------------------------------------------------
-const input = new Input();
-input.attach();
 
 // --- Debug panel (backtick to toggle) -----------------------------------------
 bindDebugToggle(createDebugPanel(car));
