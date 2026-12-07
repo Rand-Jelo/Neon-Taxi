@@ -1,0 +1,23 @@
+html,
+body {
+  margin: 0;
+  padding: 0;
+  overflow: hidden;
+  background: #050510;
+  font-family: system-ui, sans-serif;
+}
+
+#app canvas {
+  display: block;
+}
+
+#status {
+  position: fixed;
+  top: 12px;
+  left: 12px;
+  color: #7df9ff;
+  font-size: 14px;
+  text-shadow: 0 0 6px rgba(125, 249, 255, 0.8);
+  pointer-events: none;
+  user-select: none;
+}
