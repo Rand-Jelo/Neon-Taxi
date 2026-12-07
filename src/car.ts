@@ -108,10 +108,12 @@ export class Car {
       new THREE.BoxGeometry(c.halfExtents.x * 1.6, c.halfExtents.y * 1.1, c.halfExtents.z * 0.9),
       glass,
     );
-    // The model faces +Z because Rapier's vehicle controller defines the
-    // chassis forward axis as local +Z: positive engine force and positive
-    // currentVehicleSpeed then mean "forwards" with no sign flips anywhere.
-    cabMesh.position.set(0, c.halfExtents.y * 1.3, c.halfExtents.z * 0.15);
+    // The model faces -Z (Three.js convention). Verified against Rapier's
+    // source (ray_cast_vehicle_controller.rs): the wheel forward direction is
+    // `contact_normal × axle`, which for axle +X is -Z — so positive engine
+    // force drives the car towards -Z, i.e. visually forwards. No sign flip
+    // needed on engine force; the flips we do need are documented below.
+    cabMesh.position.set(0, c.halfExtents.y * 1.3, -c.halfExtents.z * 0.15);
     this.group.add(bodyMesh, cabMesh);
 
     // Wheels: an outer group handles steering yaw + suspension height,
@@ -206,16 +208,24 @@ export class Car {
       // that far below its attachment point (rest length when unloaded).
       const len = this.controller.wheelSuspensionLength(i) ?? w.suspensionRestLength;
       this.wheelSteer[i].position.y = w.attachY - len;
-      this.wheelSpin[i].rotation.x = this.controller.wheelRotation(i) ?? 0;
+      // wheelRotation() grows while rolling towards the wheel forward (-Z);
+      // rolling towards -Z is a NEGATIVE rotation about our +X axle, hence -.
+      this.wheelSpin[i].rotation.x = -(this.controller.wheelRotation(i) ?? 0);
     }
     // Front wheels yaw with the steering angle we commanded.
     this.wheelSteer[WHEEL.FL].rotation.y = this.appliedWheelAngle;
     this.wheelSteer[WHEEL.FR].rotation.y = this.appliedWheelAngle;
   }
 
-  /** Signed speed along the car's forward axis (+Z), m/s. */
+  /** Signed speed along the car's forward axis (-Z model forward), m/s.
+   *  Computed ourselves: Rapier's currentVehicleSpeed() is an unsigned
+   *  magnitude (linvel().length()), which can't tell forward from reverse. */
   get forwardSpeed(): number {
-    return this.controller.currentVehicleSpeed();
+    const v = this.body.linvel();
+    const r = this.body.rotation();
+    const q = new THREE.Quaternion(r.x, r.y, r.z, r.w);
+    const f = new THREE.Vector3(0, 0, -1).applyQuaternion(q);
+    return v.x * f.x + v.y * f.y + v.z * f.z;
   }
 
   get speedKmh(): number {
