@@ -45,6 +45,15 @@ SPA fallback is handled by `wrangler.jsonc`
 file is needed — Workers-style Pages rejects the classic `/* /index.html 200`
 rule as a redirect loop.
 
+## Controls
+
+| Action | Keyboard | Gamepad |
+| --- | --- | --- |
+| Throttle | W / ↑ | right trigger / stick up |
+| Brake / reverse | S / ↓ | left trigger / stick down |
+| Steer | A D / ← → | left stick |
+| Handbrake | Space | A / cross |
+
 ## Roadmap
 
 1. [x] Setup — Vite + TS + Three.js + Rapier, spinning cube, CI deploy
