@@ -76,6 +76,24 @@ export function createDebugPanel(car: Car): HTMLElement {
       set: (v) => { c.suspension.relaxation = v; },
       wheelTuning: true,
     },
+    {
+      label: "anti-roll front",
+      min: 0, max: 60000, step: 500,
+      get: () => c.handling.antiRollFront,
+      set: (v) => { c.handling.antiRollFront = v; },
+    },
+    {
+      label: "anti-roll rear",
+      min: 0, max: 60000, step: 500,
+      get: () => c.handling.antiRollRear,
+      set: (v) => { c.handling.antiRollRear = v; },
+    },
+    {
+      label: "hb rear grip ×",
+      min: 0.05, max: 1, step: 0.05,
+      get: () => c.handbrake.rearGripFactor,
+      set: (v) => { c.handbrake.rearGripFactor = v; },
+    },
   ];
 
   const panel = document.createElement("div");

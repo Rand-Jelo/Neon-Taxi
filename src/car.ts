@@ -39,6 +39,8 @@ export class Car {
 
   private wheelSpin: THREE.Mesh[] = [];
   private wheelSteer: THREE.Group[] = [];
+  /** Chassis-local attachment points, kept for anti-roll force application. */
+  private wheelLocal: THREE.Vector3[] = [];
 
   constructor(world: RAPIER.World) {
     const c = CONFIG.car;
@@ -123,6 +125,7 @@ export class Car {
       this.group.add(steerGroup);
       this.wheelSteer.push(steerGroup);
       this.wheelSpin.push(spin);
+      this.wheelLocal.push(new THREE.Vector3(p.x, p.y, p.z));
     }
   }
 
@@ -188,16 +191,52 @@ export class Car {
     ctrl.setWheelBrake(WHEEL.RL, brake);
     ctrl.setWheelBrake(WHEEL.RR, brake);
 
-    // Handbrake locks the rear wheels only — the drift tool for step 6.
+    // Handbrake locks the rear wheels only — and (step 6) also cuts rear
+    // lateral grip so the tail can step out: that combination is a drift.
     if (input.handbrake) {
       ctrl.setWheelBrake(WHEEL.RL, c.handbrake.brakeForce);
       ctrl.setWheelBrake(WHEEL.RR, c.handbrake.brakeForce);
     }
+    const rearSideGrip =
+      c.grip.sideFrictionStiffness * (input.handbrake ? c.handbrake.rearGripFactor : 1);
+    ctrl.setWheelSideFrictionStiffness(WHEEL.RL, rearSideGrip);
+    ctrl.setWheelSideFrictionStiffness(WHEEL.RR, rearSideGrip);
+
+    // Anti-roll bars: equal-and-opposite vertical forces at the two wheels
+    // of an axle, proportional to their suspension travel difference.
+    this.applyAntiRoll(WHEEL.FL, WHEEL.FR, c.handling.antiRollFront);
+    this.applyAntiRoll(WHEEL.RL, WHEEL.RR, c.handling.antiRollRear);
 
     // Rays are cast here and forces applied to the chassis velocity.
     // EXCLUDE_DYNAMIC keeps wheels from ray-casting against the chassis
     // itself and other dynamic bodies (recommended by the Rapier docs).
     ctrl.updateVehicle(dt, RAPIER.QueryFilterFlags.EXCLUDE_DYNAMIC);
+  }
+
+  /**
+   * Anti-roll bar for one axle. Suspension travel difference between the two
+   * wheels measures how far the body has rolled; the bar answers with a pair
+   * of vertical forces (up on the compressed side, down on the extended one)
+   * applied at the wheel points, which is a pure roll-resisting moment.
+   * Forces added here live until the next world.step(), which is what we want.
+   */
+  private applyAntiRoll(left: number, right: number, stiffness: number): void {
+    if (stiffness <= 0) return;
+    const rest = CONFIG.car.wheels.suspensionRestLength;
+    const travelL = rest - (this.controller.wheelSuspensionLength(left) ?? rest);
+    const travelR = rest - (this.controller.wheelSuspensionLength(right) ?? rest);
+    const f = (travelL - travelR) * stiffness;
+    if (f === 0) return;
+
+    const r = this.body.rotation();
+    const q = new THREE.Quaternion(r.x, r.y, r.z, r.w);
+    const t = this.body.translation();
+    const origin = new THREE.Vector3(t.x, t.y, t.z);
+    const pl = this.wheelLocal[left].clone().applyQuaternion(q).add(origin);
+    const pr = this.wheelLocal[right].clone().applyQuaternion(q).add(origin);
+
+    this.body.addForceAtPoint({ x: 0, y: f, z: 0 }, pl, true);
+    this.body.addForceAtPoint({ x: 0, y: -f, z: 0 }, pr, true);
   }
 
   /** Steering wheel angle (rad) the front wheels get at a given speed. */
