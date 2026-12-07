@@ -3,49 +3,91 @@ import RAPIER from "@dimforge/rapier3d";
 import { CONFIG } from "./config";
 import type { Input } from "./input";
 
+/** Wheel indices, used everywhere below. */
+export const WHEEL = { FL: 0, FR: 1, RL: 2, RR: 3 } as const;
+
 /**
- * Step 2 box car: a single dynamic rigid body driven by an *arcade* model.
+ * Step 3: real vehicle physics via Rapier's raycast vehicle controller
+ * (a port of Bullet's btRaycastVehicle).
  *
- * The model in one paragraph: we track a scalar `speed` along the car's
- * forward axis and a `yaw` heading. Throttle/brake move `speed` towards its
- * limits with fixed accelerations; steering turns `yaw` at a rate that scales
- * with speed (no turning while parked, less twitchy at top speed). Each frame
- * we write the resulting velocity and yaw rate straight onto the rigid body,
- * so Rapier still resolves collisions with the world — the car can bump into
- * things — but the *driving* feel is fully controlled by the numbers in
- * config.ts. Step 3 replaces this with Rapier's raycast vehicle controller.
+ * How it works, in one breath: the car is a single dynamic rigid body (the
+ * chassis). Each wheel is a ray cast straight down from its attachment point
+ * on the chassis. When a ray hits the ground, the controller
+ *   1. pushes the chassis up along a spring (stiffness + compression/
+ *      relaxation damping = the suspension), and
+ *   2. applies tire friction at the contact point: `frictionSlip` scales
+ *      longitudinal grip (acceleration/braking traction) and
+ *      `sideFrictionStiffness` scales lateral grip (how hard the tire resists
+ *      sliding sideways — i.e. how "drifty" the car is).
+ * Driving is three numbers per wheel: engine force (N along the wheel's
+ * forward direction), brake (N opposing rotation), steering angle (rad).
+ * There are no wheel rigid bodies; we render wheels from the controller's
+ * reported suspension length, spin angle and steering angle.
+ *
+ * Loop order matters: set inputs → controller.updateVehicle(dt) (rays are
+ * cast and forces applied to the chassis velocity) → world.step() integrates.
  */
 export class Car {
   readonly body: RAPIER.RigidBody;
+  readonly controller: RAPIER.DynamicRayCastVehicleController;
   readonly group = new THREE.Group();
 
-  /** Scalar speed along the car's forward axis, m/s (negative = reversing). */
-  speed = 0;
-  /** Heading in radians, 0 = -Z (Three.js convention: forward is -Z). */
-  yaw = 0;
-  /** Smoothed steering value actually applied, -1..1. */
+  /** Smoothed steering input, -1..1. */
   private appliedSteer = 0;
+  /** Last wheel angle commanded to the front wheels (rad), for rendering. */
+  private appliedWheelAngle = 0;
+
+  private wheelSpin: THREE.Mesh[] = [];
+  private wheelSteer: THREE.Group[] = [];
 
   constructor(world: RAPIER.World) {
-    const { halfExtents, mass, spawnHeight } = CONFIG.car;
+    const c = CONFIG.car;
 
+    // --- Chassis ------------------------------------------------------------
     this.body = world.createRigidBody(
       RAPIER.RigidBodyDesc.dynamic()
-        .setTranslation(0, spawnHeight, 0)
-        // Lock roll/pitch: the arcade model only ever yaws. Without this,
-        // braking torques would tip the box over.
-        .enabledRotations(false, true, false)
-        .setLinearDamping(0.1)
-        .setAdditionalMass(mass),
+        .setTranslation(0, c.spawnHeight, 0)
+        .setAdditionalMass(c.mass)
+        // A little damping keeps small numerical jitter from accumulating
+        // into visible shake; real cars have this too (drag, bushings).
+        .setLinearDamping(0.05)
+        .setAngularDamping(0.2),
     );
     world.createCollider(
-      RAPIER.ColliderDesc.cuboid(halfExtents.x, halfExtents.y, halfExtents.z)
-        .setFriction(1.0)
+      RAPIER.ColliderDesc.cuboid(c.halfExtents.x, c.halfExtents.y, c.halfExtents.z)
+        .setFriction(0.6)
         .setRestitution(0.1),
       this.body,
     );
 
-    // --- Visuals: body + cab, parented so one transform moves both --------
+    // --- Vehicle controller + wheels -----------------------------------------
+    this.controller = world.createVehicleController(this.body);
+    const w = c.wheels;
+    const positions = [
+      { x: -w.trackHalf, y: w.attachY, z: -w.wheelbaseHalf }, // FL
+      { x: w.trackHalf, y: w.attachY, z: -w.wheelbaseHalf }, // FR
+      { x: -w.trackHalf, y: w.attachY, z: w.wheelbaseHalf }, // RL
+      { x: w.trackHalf, y: w.attachY, z: w.wheelbaseHalf }, // RR
+    ];
+    for (const p of positions) {
+      this.controller.addWheel(
+        p,
+        { x: 0, y: -1, z: 0 }, // suspension ray points down (chassis -Y)
+        { x: 1, y: 0, z: 0 }, // axle = chassis X (wheels roll around it)
+        w.suspensionRestLength,
+        w.radius,
+      );
+    }
+    for (let i = 0; i < this.controller.numWheels(); i++) {
+      this.controller.setWheelSuspensionStiffness(i, c.suspension.stiffness);
+      this.controller.setWheelSuspensionCompression(i, c.suspension.compression);
+      this.controller.setWheelSuspensionRelaxation(i, c.suspension.relaxation);
+      this.controller.setWheelMaxSuspensionForce(i, c.suspension.maxForce);
+      this.controller.setWheelFrictionSlip(i, c.grip.frictionSlip);
+      this.controller.setWheelSideFrictionStiffness(i, c.grip.sideFrictionStiffness);
+    }
+
+    // --- Visuals --------------------------------------------------------------
     const paint = new THREE.MeshStandardMaterial({
       color: 0xffcc00,
       emissive: 0x553300,
@@ -58,69 +100,125 @@ export class Car {
       roughness: 0.15,
       metalness: 0.6,
     });
-
     const bodyMesh = new THREE.Mesh(
-      new THREE.BoxGeometry(halfExtents.x * 2, halfExtents.y * 2, halfExtents.z * 2),
+      new THREE.BoxGeometry(c.halfExtents.x * 2, c.halfExtents.y * 2, c.halfExtents.z * 2),
       paint,
     );
     const cabMesh = new THREE.Mesh(
-      new THREE.BoxGeometry(halfExtents.x * 1.6, halfExtents.y * 1.1, halfExtents.z * 0.9),
+      new THREE.BoxGeometry(c.halfExtents.x * 1.6, c.halfExtents.y * 1.1, c.halfExtents.z * 0.9),
       glass,
     );
-    cabMesh.position.set(0, halfExtents.y * 1.3, -halfExtents.z * 0.15);
+    // The model faces +Z because Rapier's vehicle controller defines the
+    // chassis forward axis as local +Z: positive engine force and positive
+    // currentVehicleSpeed then mean "forwards" with no sign flips anywhere.
+    cabMesh.position.set(0, c.halfExtents.y * 1.3, c.halfExtents.z * 0.15);
     this.group.add(bodyMesh, cabMesh);
+
+    // Wheels: an outer group handles steering yaw + suspension height,
+    // an inner mesh handles rolling spin. Cylinder axis is Y by default, so
+    // rotate the geometry once to make it roll around X.
+    const wheelGeo = new THREE.CylinderGeometry(w.radius, w.radius, 0.28, 20);
+    wheelGeo.rotateZ(Math.PI / 2);
+    const wheelMat = new THREE.MeshStandardMaterial({ color: 0x111111, roughness: 0.9 });
+    for (const p of positions) {
+      const steerGroup = new THREE.Group();
+      steerGroup.position.set(p.x, p.y, p.z);
+      const spin = new THREE.Mesh(wheelGeo, wheelMat);
+      steerGroup.add(spin);
+      this.group.add(steerGroup);
+      this.wheelSteer.push(steerGroup);
+      this.wheelSpin.push(spin);
+    }
   }
 
-  /** Integrate the arcade model and write velocities onto the body. */
+  /** Translate player input into per-wheel engine/brake/steering values. */
   update(input: Input, dt: number): void {
     const c = CONFIG.car;
+    const ctrl = this.controller;
 
-    // Steering: smooth towards the input so the car never snaps sideways.
-    // exp(-k*dt) smoothing is frame-rate independent.
-    const steerTarget = input.steer;
+    // Smooth the steering input so wheels never snap (frame-rate independent).
     this.appliedSteer +=
-      (steerTarget - this.appliedSteer) * (1 - Math.exp(-c.steerResponse * dt));
+      (input.steer - this.appliedSteer) * (1 - Math.exp(-c.steering.response * dt));
 
-    // Longitudinal: accelerate / brake / coast towards the right limit.
+    // Speed along the chassis forward axis (+Z); sign = direction of travel.
+    const speed = this.forwardSpeed;
+    const absSpeed = Math.abs(speed);
+
+    // Steering angle shrinks with speed: full lock at standstill would
+    // instantly rip the car sideways (and spin it) at 100 km/h.
+    // Sign: Rapier's positive wheel angle yaws towards +X, which is LEFT when
+    // facing +Z; our input uses +1 = right, hence the flip.
+    this.appliedWheelAngle = -this.appliedSteer * this.steerAngleForSpeed(absSpeed);
+    ctrl.setWheelSteering(WHEEL.FL, this.appliedWheelAngle);
+    ctrl.setWheelSteering(WHEEL.FR, this.appliedWheelAngle);
+
+    // Longitudinal: decide engine force vs brake per pedal position.
     const throttle = input.throttle;
-    if (throttle > 0) {
-      if (this.speed < 0) this.speed += c.brakeDecel * throttle * dt; // braking while reversing
-      else this.speed += c.accel * throttle * dt;
+    const braking = (throttle > 0 && speed < -0.5) || (throttle < 0 && speed > 0.5);
+    // Placeholder top-speed taper until step 7 adds real gears: force fades
+    // to zero as we approach maxSpeed, like running out of gear.
+    const taper = THREE.MathUtils.clamp(1 - absSpeed / c.engine.maxSpeed, 0, 1);
+
+    let engineForce = 0;
+    let brake = 0;
+    if (braking) {
+      brake = c.engine.brakeForce;
+    } else if (throttle > 0) {
+      engineForce = c.engine.maxForce * throttle * taper; // rear-wheel drive
     } else if (throttle < 0) {
-      if (this.speed > 0) this.speed += c.brakeDecel * throttle * dt; // braking while forwards
-      else this.speed += c.accel * throttle * dt; // reversing
-    } else {
-      // Coast: bleed speed off towards zero.
-      const drop = c.coastDecel * dt;
-      this.speed = Math.abs(this.speed) <= drop ? 0 : this.speed - Math.sign(this.speed) * drop;
+      engineForce = c.engine.maxForce * c.engine.reverseFactor * throttle * taper;
     }
-    this.speed = THREE.MathUtils.clamp(this.speed, -c.maxReverseSpeed, c.maxSpeed);
+    ctrl.setWheelEngineForce(WHEEL.RL, engineForce);
+    ctrl.setWheelEngineForce(WHEEL.RR, engineForce);
+    ctrl.setWheelBrake(WHEEL.FL, brake);
+    ctrl.setWheelBrake(WHEEL.FR, brake);
+    ctrl.setWheelBrake(WHEEL.RL, brake);
+    ctrl.setWheelBrake(WHEEL.RR, brake);
 
-    // Yaw: rate scales with a speed factor so the car can't spin in place,
-    // and steering authority fades at high speed (feels stable).
-    const speedFactor =
-      Math.min(Math.abs(this.speed) / 5, 1) / (1 + Math.abs(this.speed) / c.steerSpeedFalloff);
-    const yawRate = -this.appliedSteer * c.maxYawRate * speedFactor * Math.sign(this.speed || 1);
-    this.yaw += yawRate * dt;
+    // Handbrake locks the rear wheels only — the drift tool for step 6.
+    if (input.handbrake) {
+      ctrl.setWheelBrake(WHEEL.RL, c.handbrake.brakeForce);
+      ctrl.setWheelBrake(WHEEL.RR, c.handbrake.brakeForce);
+    }
 
-    // Forward is -Z for yaw=0; rotating by yaw around Y gives this basis.
-    const forward = new THREE.Vector3(-Math.sin(this.yaw), 0, -Math.cos(this.yaw));
-    this.body.setLinvel(
-      { x: forward.x * this.speed, y: this.body.linvel().y, z: forward.z * this.speed },
-      true,
-    );
-    this.body.setAngvel({ x: 0, y: yawRate, z: 0 }, true);
+    // Rays are cast here and forces applied to the chassis velocity.
+    // EXCLUDE_DYNAMIC keeps wheels from ray-casting against the chassis
+    // itself and other dynamic bodies (recommended by the Rapier docs).
+    ctrl.updateVehicle(dt, RAPIER.QueryFilterFlags.EXCLUDE_DYNAMIC);
   }
 
-  /** Copy the physics transform onto the visual group. Call after stepping. */
+  /** Steering wheel angle (rad) the front wheels get at a given speed. */
+  private steerAngleForSpeed(absSpeed: number): number {
+    const s = CONFIG.car.steering;
+    return s.minAngle + (s.maxAngle - s.minAngle) / (1 + absSpeed / s.falloffSpeed);
+  }
+
+  /** Copy physics transforms onto visuals; call after world.step(). */
   syncVisuals(): void {
     const t = this.body.translation();
     const r = this.body.rotation();
     this.group.position.set(t.x, t.y, t.z);
     this.group.quaternion.set(r.x, r.y, r.z, r.w);
+
+    const w = CONFIG.car.wheels;
+    for (let i = 0; i < 4; i++) {
+      // Suspension length = current spring length; the wheel centre sits
+      // that far below its attachment point (rest length when unloaded).
+      const len = this.controller.wheelSuspensionLength(i) ?? w.suspensionRestLength;
+      this.wheelSteer[i].position.y = w.attachY - len;
+      this.wheelSpin[i].rotation.x = this.controller.wheelRotation(i) ?? 0;
+    }
+    // Front wheels yaw with the steering angle we commanded.
+    this.wheelSteer[WHEEL.FL].rotation.y = this.appliedWheelAngle;
+    this.wheelSteer[WHEEL.FR].rotation.y = this.appliedWheelAngle;
+  }
+
+  /** Signed speed along the car's forward axis (+Z), m/s. */
+  get forwardSpeed(): number {
+    return this.controller.currentVehicleSpeed();
   }
 
   get speedKmh(): number {
-    return Math.abs(this.speed) * 3.6;
+    return Math.abs(this.forwardSpeed) * 3.6;
   }
 }

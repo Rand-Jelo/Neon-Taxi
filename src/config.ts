@@ -15,29 +15,68 @@ export const CONFIG = {
     /** kg. Mass matters from step 3 on (forces = mass * acceleration). */
     mass: 1200,
     /** Body half-extents (width/2, height/2, length/2) in metres. */
-    halfExtents: { x: 0.9, y: 0.5, z: 2.1 },
+    halfExtents: { x: 0.9, y: 0.45, z: 2.1 },
     /** Spawn height of the body centre above the ground. */
-    spawnHeight: 0.7,
+    spawnHeight: 0.9,
 
-    // --- Arcade driving model (step 2) -----------------------------------
-    // These are replaced by real vehicle physics in step 3, but the input
-    // shaping (ramps, smoothing) stays useful.
-    /** m/s forwards. */
-    maxSpeed: 30,
-    /** m/s backwards. */
-    maxReverseSpeed: 10,
-    /** m/s² when pressing throttle. */
-    accel: 14,
-    /** m/s² when pressing brake against current motion. */
-    brakeDecel: 26,
-    /** m/s² when coasting (no input). */
-    coastDecel: 6,
-    /** rad/s yaw rate at full steer and full speed factor. */
-    maxYawRate: 1.9,
-    /** 0..1 — how quickly steering reaches its target (exponential smoothing). */
-    steerResponse: 10,
-    /** 0..1 — steering authority falls off with speed: factor = 1/(1+v/k). */
-    steerSpeedFalloff: 14,
+    // --- Raycast vehicle (step 3) -----------------------------------------
+    // The car is ONE rigid body (the chassis). Each wheel is a ray cast
+    // downwards from its attachment point; where the ray hits the ground,
+    // a spring (suspension) pushes the chassis up and tire friction pushes
+    // it sideways/forwards. No wheel rigid bodies exist — we render them
+    // from the controller's reported state.
+    wheels: {
+      /** m, wheel radius. */
+      radius: 0.36,
+      /** m, half the track width (sideways offset of each wheel). */
+      trackHalf: 0.82,
+      /** m, half the wheelbase (for/aft offset of each wheel). */
+      wheelbaseHalf: 1.45,
+      /** m, chassis-local Y of the suspension attachment points. */
+      attachY: -0.1,
+      /** m, spring length with no load; ray length = restLength + radius. */
+      suspensionRestLength: 0.35,
+    },
+    suspension: {
+      /** Spring rate: force per metre of compression. Higher = stiffer. */
+      stiffness: 45,
+      /** Damping while the spring compresses (bump). */
+      compression: 5.5,
+      /** Damping while the spring extends (rebound). */
+      relaxation: 6.5,
+      /** N, per-wheel cap so landings can't launch the car. */
+      maxForce: 90000,
+    },
+    grip: {
+      /** Traction multiplier for engine/brake forces. Too high = flip-prone. */
+      frictionSlip: 1.6,
+      /** Lateral grip. Lower = drifty (step 6 lives here). */
+      sideFrictionStiffness: 1.8,
+    },
+    engine: {
+      /** N per driven wheel at standstill (rear-wheel drive). */
+      maxForce: 4200,
+      /** m/s where the (placeholder, pre-gears) force taper reaches zero. */
+      maxSpeed: 42,
+      /** N per wheel when braking. */
+      brakeForce: 2600,
+      /** Reverse gear force = maxForce * reverseFactor. */
+      reverseFactor: 0.45,
+    },
+    steering: {
+      /** rad of wheel angle at standstill (~34°). */
+      maxAngle: 0.6,
+      /** rad of wheel angle at high speed (~7°). */
+      minAngle: 0.12,
+      /** m/s; the speed at which the angle has fallen halfway to minAngle. */
+      falloffSpeed: 16,
+      /** 0..1 — exponential smoothing of the steering input per second. */
+      response: 9,
+    },
+    handbrake: {
+      /** N applied to the rear wheels only. */
+      brakeForce: 3200,
+    },
   },
 
   camera: {
