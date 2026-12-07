@@ -11,6 +11,19 @@ body {
   display: block;
 }
 
+#hud {
+  position: fixed;
+  right: 16px;
+  bottom: 16px;
+  color: #ffd75e;
+  font-size: 22px;
+  font-variant-numeric: tabular-nums;
+  white-space: pre;
+  text-shadow: 0 0 8px rgba(255, 215, 94, 0.7);
+  pointer-events: none;
+  user-select: none;
+}
+
 #status {
   position: fixed;
   top: 12px;

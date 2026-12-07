@@ -1,35 +1,27 @@
 import * as THREE from "three";
 import RAPIER from "@dimforge/rapier3d";
 import "./style.css";
+import { CONFIG } from "./config";
+import { Input } from "./input";
+import { Car } from "./car";
 
 const statusEl = document.getElementById("status") as HTMLDivElement;
+const hudEl = document.getElementById("hud") as HTMLDivElement;
 
 // --- Physics world (Rapier) -----------------------------------------------
 // The non-compat @dimforge/rapier3d build loads its WASM module at import
 // time (handled by vite-plugin-wasm), so there is no init() to await here.
-// A World owns every rigid body and collider and steps the simulation.
-const world = new RAPIER.World({ x: 0, y: -9.81, z: 0 });
+const world = new RAPIER.World({ x: 0, y: CONFIG.world.gravity, z: 0 });
 
-// Static ground: a fixed rigid body with a 20x20 cuboid collider.
+// Flat plane: one fixed body + big cuboid collider.
 const groundBody = world.createRigidBody(RAPIER.RigidBodyDesc.fixed());
-world.createCollider(RAPIER.ColliderDesc.cuboid(10, 0.1, 10), groundBody);
-
-// Dynamic cube: falls under gravity, spins, and bounces on the ground.
-// Note: restitution (bounciness) lives on the *collider*, not the body.
-const cubeBody = world.createRigidBody(
-  RAPIER.RigidBodyDesc.dynamic()
-    .setTranslation(0, 4, 0)
-    .setLinvel(0.5, 0, 0)
-    .setAngvel({ x: 2, y: 3, z: 1 }),
-);
 world.createCollider(
-  RAPIER.ColliderDesc.cuboid(0.5, 0.5, 0.5)
-    .setRestitution(0.5)
-    .setFriction(0.8),
-  cubeBody,
+  RAPIER.ColliderDesc.cuboid(CONFIG.world.groundHalfSize, 0.1, CONFIG.world.groundHalfSize),
+  groundBody,
 );
 
-// Prove the physics engine is live before we touch graphics at all.
+const car = new Car(world);
+
 world.timestep = 1 / 60;
 world.step();
 statusEl.textContent = `Rapier ${RAPIER.version()} ready — starting renderer…`;
@@ -48,67 +40,136 @@ document.getElementById("app")!.appendChild(renderer.domElement);
 
 const scene = new THREE.Scene();
 scene.background = new THREE.Color(0x050510);
-scene.fog = new THREE.Fog(0x050510, 12, 30);
+scene.fog = new THREE.Fog(0x050510, 40, 220);
 
 const camera = new THREE.PerspectiveCamera(
   60,
   window.innerWidth / window.innerHeight,
   0.1,
-  100,
+  500,
 );
-camera.position.set(4, 3, 6);
-camera.lookAt(0, 0.5, 0);
 
 // --- Lights ---------------------------------------------------------------
 scene.add(new THREE.AmbientLight(0x223344, 1.5));
 const key = new THREE.DirectionalLight(0xffffff, 2);
-key.position.set(5, 8, 4);
+key.position.set(30, 60, 20);
 scene.add(key);
 
+// --- Ground visual --------------------------------------------------------
 const groundMesh = new THREE.Mesh(
-  new THREE.BoxGeometry(20, 0.2, 20),
-  new THREE.MeshStandardMaterial({ color: 0x101020, roughness: 0.9 }),
+  new THREE.BoxGeometry(
+    CONFIG.world.groundHalfSize * 2,
+    0.2,
+    CONFIG.world.groundHalfSize * 2,
+  ),
+  new THREE.MeshStandardMaterial({ color: 0x0c0c18, roughness: 0.95 }),
 );
 groundMesh.position.y = -0.1;
 scene.add(groundMesh);
 
-const cubeMesh = new THREE.Mesh(
-  new THREE.BoxGeometry(1, 1, 1),
-  new THREE.MeshStandardMaterial({
-    color: 0xffcc00,
-    emissive: 0xff8800,
-    emissiveIntensity: 0.4,
-    roughness: 0.3,
-    metalness: 0.1,
-  }),
+// Grid lines give a sense of speed on an otherwise featureless plane.
+const grid = new THREE.GridHelper(
+  CONFIG.world.groundHalfSize * 2,
+  CONFIG.world.groundHalfSize, // one cell per 2 m
+  0x224466,
+  0x14203a,
 );
-scene.add(cubeMesh);
+grid.position.y = 0.02;
+scene.add(grid);
 
-statusEl.textContent = "Neon Taxi — physics cube (Rapier + Three.js)";
+// --- Prop cubes to bump into ------------------------------------------------
+const props: { body: RAPIER.RigidBody; mesh: THREE.Mesh }[] = [];
+const propGeo = new THREE.BoxGeometry(1, 1, 1);
+const propMat = new THREE.MeshStandardMaterial({
+  color: 0x33ddff,
+  emissive: 0x0a4455,
+  emissiveIntensity: 0.6,
+  roughness: 0.4,
+});
+for (let i = 0; i < 8; i++) {
+  const angle = (i / 8) * Math.PI * 2;
+  const radius = 18 + (i % 3) * 7;
+  const body = world.createRigidBody(
+    RAPIER.RigidBodyDesc.dynamic()
+      .setTranslation(Math.cos(angle) * radius, 0.6, Math.sin(angle) * radius)
+      .setAdditionalMass(40),
+  );
+  world.createCollider(RAPIER.ColliderDesc.cuboid(0.5, 0.5, 0.5), body);
+  const mesh = new THREE.Mesh(propGeo, propMat);
+  scene.add(mesh);
+  props.push({ body, mesh });
+}
+
+scene.add(car.group);
+
+// --- Input ------------------------------------------------------------------
+const input = new Input();
+input.attach();
+
+// --- Chase camera state ------------------------------------------------------
+// The camera lerps towards a point behind the car; keeping its own state
+// (instead of snapping) is what makes it feel smooth. Step 4 refines this.
+const camPos = new THREE.Vector3(0, CONFIG.camera.height, CONFIG.camera.distance);
+const camLook = new THREE.Vector3();
+
+statusEl.textContent = "Neon Taxi — box car (WASD / arrows / gamepad)";
 
 // --- Main loop ------------------------------------------------------------
 // Fixed timestep: physics wants consistent dt for stable simulation.
-// We step the world at ~60 Hz and copy body transforms onto the meshes.
 let last = performance.now();
 let accumulator = 0;
 const fixedDt = 1 / 60;
 
 function frame(now: number) {
-  accumulator += Math.min((now - last) / 1000, 0.25); // clamp long tab-outs
+  const realDt = Math.min((now - last) / 1000, 0.25); // clamp long tab-outs
   last = now;
+
+  input.update();
+
+  accumulator += realDt;
   while (accumulator >= fixedDt) {
+    car.update(input, fixedDt);
     world.step();
     accumulator -= fixedDt;
   }
 
-  const t = cubeBody.translation();
-  const r = cubeBody.rotation();
-  cubeMesh.position.set(t.x, t.y, t.z);
-  cubeMesh.quaternion.set(r.x, r.y, r.z, r.w);
+  car.syncVisuals();
+  for (const p of props) {
+    const t = p.body.translation();
+    const r = p.body.rotation();
+    p.mesh.position.set(t.x, t.y, t.z);
+    p.mesh.quaternion.set(r.x, r.y, r.z, r.w);
+  }
+
+  updateChaseCamera(realDt);
+
+  hudEl.textContent = `${car.speedKmh.toFixed(0).padStart(3, " ")} km/h${
+    input.gamepadName ? `  ·  🎮 ${input.gamepadName.slice(0, 24)}` : ""
+  }`;
 
   renderer.render(scene, camera);
   requestAnimationFrame(frame);
 }
+
+function updateChaseCamera(dt: number): void {
+  const c = CONFIG.camera;
+  const carPos = car.group.position;
+
+  // Desired spot: behind the car along its heading, raised by `height`.
+  const back = new THREE.Vector3(Math.sin(car.yaw), 0, Math.cos(car.yaw));
+  const desired = carPos
+    .clone()
+    .addScaledVector(back, c.distance)
+    .add(new THREE.Vector3(0, c.height, 0));
+
+  // Frame-rate independent exponential smoothing.
+  camPos.lerp(desired, 1 - Math.exp(-c.positionSmooth * dt));
+  camera.position.copy(camPos);
+
+  camLook.lerp(carPos, 1 - Math.exp(-c.lookSmooth * dt));
+  camera.lookAt(camLook);
+}
+
 requestAnimationFrame(frame);
 
 window.addEventListener("resize", () => {
