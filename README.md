@@ -29,14 +29,19 @@ npm run preview  # serve the production build locally
 
 ## Deployment
 
-Pushes to `main` deploy to Cloudflare Pages via
-`.github/workflows/deploy.yml`. The workflow needs two repository secrets:
+Hosted on Cloudflare Pages via the **Git integration**: connect this repo in
+the Cloudflare Pages dashboard ("Create a project" → "Connect to Git").
+Use these settings:
 
-- `CLOUDFLARE_API_TOKEN` — a Cloudflare API token with *Pages: Edit* permission
-- `CLOUDFLARE_ACCOUNT_ID` — your Cloudflare account ID
+- Production branch: `main`
+- Build command: `npm run build`
+- Output directory: `dist`
 
-Alternatively, connect the repo directly in the Cloudflare Pages dashboard
-(build command `npm run build`, output directory `dist`).
+Every push to `main` deploys production; every pull request gets a preview
+URL automatically. No secrets or extra CI needed.
+
+(`public/_redirects` is included so client-side routes fall back to
+`index.html` on Pages.)
 
 ## Roadmap
 
