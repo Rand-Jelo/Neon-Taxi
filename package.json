@@ -1,0 +1,27 @@
+{
+  "name": "neon-taxi",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "description": "A browser-based, stylized night-time taxi driving game.",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/Rand-Jelo/Neon-Taxi.git"
+  },
+  "scripts": {
+    "dev": "vite",
+    "build": "tsc && vite build",
+    "preview": "vite preview"
+  },
+  "license": "MIT",
+  "dependencies": {
+    "@dimforge/rapier3d": "^0.21.0",
+    "three": "^0.187.0"
+  },
+  "devDependencies": {
+    "@types/three": "^0.187.0",
+    "typescript": "^7.0.2",
+    "vite": "^7.3.8",
+    "vite-plugin-wasm": "^3.6.0"
+  }
+}
