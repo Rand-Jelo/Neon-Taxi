@@ -111,6 +111,7 @@ input.attach();
 // (instead of snapping) is what makes it feel smooth. Step 4 refines this.
 const camPos = new THREE.Vector3(0, CONFIG.camera.height, CONFIG.camera.distance);
 const camLook = new THREE.Vector3();
+let smoothedFov = CONFIG.camera.baseFov;
 
 statusEl.textContent = "Neon Taxi — box car (WASD / arrows / gamepad)";
 
@@ -155,6 +156,10 @@ function updateChaseCamera(dt: number): void {
   const c = CONFIG.camera;
   const carPos = car.group.position;
 
+  // 0..1 ratio of top speed; drives every speed-dependent camera effect.
+  const speed = Math.abs(car.forwardSpeed);
+  const t = Math.min(speed / CONFIG.car.engine.maxSpeed, 1);
+
   // Heading from the chassis quaternion: the car model faces -Z (Three.js
   // convention), flattened to XZ so body roll/pitch can't dive the camera.
   const fwd = new THREE.Vector3(0, 0, -1).applyQuaternion(car.group.quaternion);
@@ -162,18 +167,36 @@ function updateChaseCamera(dt: number): void {
   if (fwd.lengthSq() < 1e-6) fwd.set(0, 0, -1);
   fwd.normalize();
 
-  // Desired spot: behind the car along its heading, raised by `height`.
+  // Look-at point: a bit AHEAD of the car, proportional to speed, so at
+  // velocity the frame shows where you're going, not where you were.
+  const lookTarget = carPos
+    .clone()
+    .addScaledVector(fwd, c.lookAheadPerSpeed * speed)
+    .add(new THREE.Vector3(0, 0.6, 0));
+
+  // Desired rig spot: behind and above, both stretching with speed so the
+  // car stays framed while the world rushes past.
   const desired = carPos
     .clone()
-    .addScaledVector(fwd, -c.distance)
-    .add(new THREE.Vector3(0, c.height, 0));
+    .addScaledVector(fwd, -(c.distance + c.distanceSpeedGain * t))
+    .add(new THREE.Vector3(0, c.height + c.heightSpeedGain * t, 0));
 
-  // Frame-rate independent exponential smoothing.
+  // Frame-rate independent exponential smoothing on both points.
   camPos.lerp(desired, 1 - Math.exp(-c.positionSmooth * dt));
   camera.position.copy(camPos);
 
-  camLook.lerp(carPos, 1 - Math.exp(-c.lookSmooth * dt));
+  camLook.lerp(lookTarget, 1 - Math.exp(-c.lookSmooth * dt));
   camera.lookAt(camLook);
+
+  // Speed-based FOV: widening the view cone stretches the periphery, which
+  // reads as speed (the classic racing-game trick). Smoothed so it eases in
+  // instead of popping, and the projection matrix only updates when moving.
+  const targetFov = c.baseFov + c.fovSpeedGain * t;
+  smoothedFov += (targetFov - smoothedFov) * (1 - Math.exp(-c.fovSmooth * dt));
+  if (Math.abs(camera.fov - smoothedFov) > 0.01) {
+    camera.fov = smoothedFov;
+    camera.updateProjectionMatrix();
+  }
 }
 
 requestAnimationFrame(frame);

@@ -82,14 +82,26 @@ export const CONFIG = {
   },
 
   camera: {
-    /** metres behind the car. */
+    /** metres behind the car at standstill. */
     distance: 9,
-    /** metres above the car. */
+    /** extra metres of pull-back at top speed. */
+    distanceSpeedGain: 3.5,
+    /** metres above the car at standstill. */
     height: 3.6,
+    /** extra height at top speed. */
+    heightSpeedGain: 0.9,
     /** 0..1 — exponential smoothing factor per second for position. */
     positionSmooth: 4,
     /** 0..1 — exponential smoothing factor per second for look-at. */
     lookSmooth: 8,
+    /** degrees, field of view at standstill. */
+    baseFov: 62,
+    /** degrees added at top speed — wider cone = stronger sense of speed. */
+    fovSpeedGain: 16,
+    /** exponential smoothing per second for the FOV change. */
+    fovSmooth: 3.5,
+    /** metres of look-ahead ahead of the car per m/s of speed. */
+    lookAheadPerSpeed: 0.35,
   },
 } as const;
 

@@ -57,8 +57,8 @@ rule as a redirect loop.
 ## Roadmap
 
 1. [x] Setup — Vite + TS + Three.js + Rapier, spinning cube, CI deploy
-2. [ ] Box car with keyboard/gamepad input
-3. [ ] Vehicle physics (Rapier raycast vehicle)
+2. [x] Box car with keyboard/gamepad input
+3. [x] Vehicle physics (Rapier raycast vehicle)
 4. [ ] Chase camera with speed-based FOV
 5. [ ] Debug panel (live sliders)
 6. [ ] Handling tuning (weight transfer, handbrake, drifting)
