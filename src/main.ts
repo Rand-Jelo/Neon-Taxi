@@ -155,11 +155,18 @@ function updateChaseCamera(dt: number): void {
   const c = CONFIG.camera;
   const carPos = car.group.position;
 
+  // Heading from the chassis quaternion: the car model faces +Z (Rapier's
+  // vehicle forward axis), flattened to XZ so body roll/pitch can't dive
+  // the camera.
+  const fwd = new THREE.Vector3(0, 0, 1).applyQuaternion(car.group.quaternion);
+  fwd.y = 0;
+  if (fwd.lengthSq() < 1e-6) fwd.set(0, 0, -1);
+  fwd.normalize();
+
   // Desired spot: behind the car along its heading, raised by `height`.
-  const back = new THREE.Vector3(Math.sin(car.yaw), 0, Math.cos(car.yaw));
   const desired = carPos
     .clone()
-    .addScaledVector(back, c.distance)
+    .addScaledVector(fwd, -c.distance)
     .add(new THREE.Vector3(0, c.height, 0));
 
   // Frame-rate independent exponential smoothing.
