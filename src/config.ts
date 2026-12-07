@@ -103,6 +103,8 @@ export const CONFIG = {
     /** metres of look-ahead ahead of the car per m/s of speed. */
     lookAheadPerSpeed: 0.35,
   },
-} as const;
+};
 
+// NOTE: deliberately NOT `as const` — the step-5 debug panel writes these
+// values at runtime, so the whole tree must stay mutable.
 export type Config = typeof CONFIG;

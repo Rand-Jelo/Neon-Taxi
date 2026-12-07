@@ -4,6 +4,7 @@ import "./style.css";
 import { CONFIG } from "./config";
 import { Input } from "./input";
 import { Car } from "./car";
+import { createDebugPanel, bindDebugToggle } from "./debugPanel";
 
 const statusEl = document.getElementById("status") as HTMLDivElement;
 const hudEl = document.getElementById("hud") as HTMLDivElement;
@@ -106,6 +107,9 @@ scene.add(car.group);
 const input = new Input();
 input.attach();
 
+// --- Debug panel (backtick to toggle) -----------------------------------------
+bindDebugToggle(createDebugPanel(car));
+
 // --- Chase camera state ------------------------------------------------------
 // The camera lerps towards a point behind the car; keeping its own state
 // (instead of snapping) is what makes it feel smooth. Step 4 refines this.
@@ -113,7 +117,7 @@ const camPos = new THREE.Vector3(0, CONFIG.camera.height, CONFIG.camera.distance
 const camLook = new THREE.Vector3();
 let smoothedFov = CONFIG.camera.baseFov;
 
-statusEl.textContent = "Neon Taxi — box car (WASD / arrows / gamepad)";
+statusEl.textContent = "Neon Taxi — box car (WASD / arrows / gamepad, ` = tuning)";
 
 // --- Main loop ------------------------------------------------------------
 // Fixed timestep: physics wants consistent dt for stable simulation.
