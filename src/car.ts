@@ -78,14 +78,7 @@ export class Car {
         w.radius,
       );
     }
-    for (let i = 0; i < this.controller.numWheels(); i++) {
-      this.controller.setWheelSuspensionStiffness(i, c.suspension.stiffness);
-      this.controller.setWheelSuspensionCompression(i, c.suspension.compression);
-      this.controller.setWheelSuspensionRelaxation(i, c.suspension.relaxation);
-      this.controller.setWheelMaxSuspensionForce(i, c.suspension.maxForce);
-      this.controller.setWheelFrictionSlip(i, c.grip.frictionSlip);
-      this.controller.setWheelSideFrictionStiffness(i, c.grip.sideFrictionStiffness);
-    }
+    this.applyWheelTuning();
 
     // --- Visuals --------------------------------------------------------------
     const paint = new THREE.MeshStandardMaterial({
@@ -130,6 +123,24 @@ export class Car {
       this.group.add(steerGroup);
       this.wheelSteer.push(steerGroup);
       this.wheelSpin.push(spin);
+    }
+  }
+
+  /**
+   * Push suspension/grip values from CONFIG into the live controller.
+   * Needed because Rapier's controller keeps its own per-wheel copy of these
+   * numbers — editing CONFIG alone would change nothing until this runs.
+   * (Engine/brake forces don't need this: update() reads CONFIG each frame.)
+   */
+  applyWheelTuning(): void {
+    const c = CONFIG.car;
+    for (let i = 0; i < this.controller.numWheels(); i++) {
+      this.controller.setWheelSuspensionStiffness(i, c.suspension.stiffness);
+      this.controller.setWheelSuspensionCompression(i, c.suspension.compression);
+      this.controller.setWheelSuspensionRelaxation(i, c.suspension.relaxation);
+      this.controller.setWheelMaxSuspensionForce(i, c.suspension.maxForce);
+      this.controller.setWheelFrictionSlip(i, c.grip.frictionSlip);
+      this.controller.setWheelSideFrictionStiffness(i, c.grip.sideFrictionStiffness);
     }
   }
 

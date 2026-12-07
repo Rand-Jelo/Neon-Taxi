@@ -53,13 +53,14 @@ rule as a redirect loop.
 | Brake / reverse | S / ↓ | left trigger / stick down |
 | Steer | A D / ← → | left stick |
 | Handbrake | Space | A / cross |
+| Tuning panel | ` (backtick) | — |
 
 ## Roadmap
 
 1. [x] Setup — Vite + TS + Three.js + Rapier, spinning cube, CI deploy
 2. [x] Box car with keyboard/gamepad input
 3. [x] Vehicle physics (Rapier raycast vehicle)
-4. [ ] Chase camera with speed-based FOV
+4. [x] Chase camera with speed-based FOV
 5. [ ] Debug panel (live sliders)
 6. [ ] Handling tuning (weight transfer, handbrake, drifting)
 7. [ ] Engine model (gears, RPM, torque curve, telemetry)

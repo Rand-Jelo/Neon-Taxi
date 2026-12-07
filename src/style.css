@@ -33,4 +33,44 @@ body {
   text-shadow: 0 0 6px rgba(125, 249, 255, 0.8);
   pointer-events: none;
   user-select: none;
+
+#debug {
+  position: fixed;
+  top: 12px;
+  right: 12px;
+  width: 260px;
+  padding: 10px 12px;
+  background: rgba(5, 5, 16, 0.82);
+  border: 1px solid rgba(125, 249, 255, 0.35);
+  border-radius: 6px;
+  color: #7df9ff;
+  font-size: 12px;
+  backdrop-filter: blur(4px);
+}
+
+.debug-title {
+  margin-bottom: 8px;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  opacity: 0.8;
+}
+
+.debug-row {
+  display: grid;
+  grid-template-columns: 108px 1fr 44px;
+  gap: 6px;
+  align-items: center;
+  margin: 4px 0;
+}
+
+.debug-value {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+  color: #ffd75e;
+}
+
+#debug input[type="range"] {
+  width: 100%;
+  accent-color: #7df9ff;
+}
 }
