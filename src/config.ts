@@ -48,8 +48,10 @@ export const CONFIG = {
       maxForce: 90000,
     },
     grip: {
-      /** Traction multiplier for engine/brake forces. Too high = flip-prone. */
-      frictionSlip: 1.6,
+      /** Traction multiplier for engine/brake forces. Too high = flip-prone.
+       *  Capacity per wheel ≈ (wheel load) × frictionSlip, so this must sit
+       *  comfortably above engine.maxForce or the wheels judder at the limit. */
+      frictionSlip: 4.0,
       /** Lateral grip. Lower = drifty (step 6 lives here). */
       sideFrictionStiffness: 1.8,
     },
