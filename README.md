@@ -40,8 +40,10 @@ Use these settings:
 Every push to `main` deploys production; every pull request gets a preview
 URL automatically. No secrets or extra CI needed.
 
-(`public/_redirects` is included so client-side routes fall back to
-`index.html` on Pages.)
+SPA fallback is handled by `wrangler.jsonc`
+(`assets.not_found_handling = "single-page-application"`), so no `_redirects`
+file is needed — Workers-style Pages rejects the classic `/* /index.html 200`
+rule as a redirect loop.
 
 ## Roadmap
 
